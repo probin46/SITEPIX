@@ -1,98 +1,97 @@
 package com.sitepix.hse
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast\nimport android.content.Intent
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val cameraGranted = result[Manifest.permission.CAMERA] == true
-        if (cameraGranted) startActivity(Intent(this, CameraActivity::class.java))
-        else Toast.makeText(this, "Camera permission is needed to capture evidence.", Toast.LENGTH_LONG).show()
+        if (result[Manifest.permission.CAMERA] == true) startActivity(Intent(this, CameraActivity::class.java))
+        else Toast.makeText(this, "Camera permission is required.", Toast.LENGTH_LONG).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(8, 13, 24)
-        window.navigationBarColor = android.graphics.Color.rgb(8, 13, 24)
-        setContentView(buildHome())
+        window.statusBarColor = Color.rgb(8, 13, 24)
+        window.navigationBarColor = Color.rgb(8, 13, 24)
+        setContentView(home())
     }
 
-    private fun buildHome(): View {
+    private fun home(): LinearLayout {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(24), dp(22), dp(24))
-            setBackgroundColor(android.graphics.Color.rgb(8, 13, 24))
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+            setBackgroundColor(0xFF080D18.toInt())
         }
-        root.addView(label("SITEPIX", 30f, 0xFFFFFFFF.toInt(), true))
-        root.addView(label("PROFESSIONAL HSE CAMERA", 11f, 0xFF60A5FA.toInt(), true))
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(20), dp(18), dp(20))
-            setBackgroundColor(0xFF111C30.toInt())
-        }
-        hero.addView(label("Capture site evidence.", 23f, 0xFFFFFFFF.toInt(), true))
-        hero.addView(label("Photos, location stamps and inspection records — organised in one place.", 14f, 0xFFB7C4D8.toInt(), false))
-        val camera = action("OPEN CAMERA", true) { requestCamera() }
-        hero.addView(camera, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(18) })
-        root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
-        root.addView(label("WORKSPACE", 12f, 0xFF60A5FA.toInt(), true).apply { setPadding(0, dp(26), 0, dp(10)) })
-        val actions = listOf(
-            "Projects" to "Create and organise site projects",
-            "Inspections" to "Record hazards and corrective actions",
-            "Evidence gallery" to "Original and stamped photo records",
-            "Reports" to "Prepare inspection report PDFs",
-            "Safety assistant" to "Draft observations for your review"
+        root.addView(text("SITEPIX", 30f, Color.WHITE, true))
+        root.addView(text("PROFESSIONAL HSE CAMERA", 11f, 0xFF60A5FA.toInt(), true))
+        val hero = panel()
+        hero.addView(text("Capture site evidence.", 22f, Color.WHITE, true))
+        hero.addView(text("Evidence-first photography, inspections and reports. Works offline on this device.", 13f, 0xFFB7C4D8.toInt(), false))
+        hero.addView(button("OPEN CAMERA") { openCamera() }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
+        root.addView(hero, marginTop(20))
+        root.addView(text("HSE WORKSPACE", 12f, 0xFF60A5FA.toInt(), true).apply { setPadding(0, dp(24), 0, dp(10)) })
+        val items = listOf(
+            Triple("Projects", "Create and manage site projects", ProjectsActivity::class.java),
+            Triple("Inspections", "Log hazards, severity and corrective actions", InspectionActivity::class.java),
+            Triple("Evidence gallery", "Browse saved original and stamped photos", GalleryActivity::class.java),
+            Triple("Reports", "Generate and share PDF inspection reports", ReportsActivity::class.java),
+            Triple("Safety assistant", "Draft hazard notes for inspector review", SafetyAssistantActivity::class.java)
         )
-        actions.forEach { (title, subtitle) ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                setBackgroundColor(0xFF111C30.toInt())
-                addView(label(title, 16f, 0xFFFFFFFF.toInt(), true))
-                addView(label(subtitle, 12f, 0xFF9EACC2.toInt(), false))
-                setOnClickListener { Toast.makeText(this@MainActivity, "$title module is being built.", Toast.LENGTH_SHORT).show() }
-            }
-            root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        items.forEach { (title, subtitle, target) ->
+            val card = panel()
+            card.addView(text(title, 16f, Color.WHITE, true))
+            card.addView(text(subtitle, 12f, 0xFF9EACC2.toInt(), false))
+            card.setOnClickListener { startActivity(Intent(this, target)) }
+            root.addView(card, marginBottom(10))
         }
-        root.addView(label("OFFLINE READY  •  EVIDENCE-FIRST WORKFLOW", 10f, 0xFF71829D.toInt(), true).apply {
+        root.addView(text("OFFLINE-FIRST  •  ORIGINAL EVIDENCE PRESERVED", 10f, 0xFF71829D.toInt(), true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(14), 0, 0)
+            setPadding(0, dp(12), 0, 0)
         })
         return root
     }
 
-    private fun action(text: String, primary: Boolean, click: () -> Unit) = TextView(this).apply {
-        this.text = text
-        textSize = 14f
-        gravity = Gravity.CENTER
-        setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFF60A5FA.toInt())
-        setBackgroundColor(if (primary) 0xFF2563EB.toInt() else 0xFF17243A.toInt())
-        setOnClickListener { click() }
-    }
-
-    private fun label(text: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
-        this.text = text
-        textSize = size
-        setTextColor(color)
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setPadding(0, dp(3), 0, dp(3))
-    }
-
-    private fun requestCamera() {
+    private fun openCamera() {
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (needed.isEmpty()) startActivity(Intent(this, CameraActivity::class.java))
         else permissions.launch(needed.toTypedArray())
     }
 
+    private fun panel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        setBackgroundColor(0xFF111C30.toInt())
+    }
+
+    private fun button(value: String, click: () -> Unit) = TextView(this).apply {
+        text = value
+        textSize = 14f
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        setBackgroundColor(0xFF2563EB.toInt())
+        setOnClickListener { click() }
+    }
+
+    private fun text(value: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(3), 0, dp(3))
+    }
+
+    private fun marginTop(value: Int) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(value) }
+    private fun marginBottom(value: Int) = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(value) }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
