@@ -11,6 +11,11 @@
         android:label="SITEPIX"
         android:theme="@style/Theme.SITEPIX"
         android:supportsRtl="true">
+        <activity android:name=".ProjectsActivity" android:exported="false" />
+        <activity android:name=".InspectionActivity" android:exported="false" />
+        <activity android:name=".GalleryActivity" android:exported="false" />
+        <activity android:name=".ReportsActivity" android:exported="false" />
+        <activity android:name=".SafetyAssistantActivity" android:exported="false" />
         <activity android:name=".CameraActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity
             android:name=".MainActivity"
