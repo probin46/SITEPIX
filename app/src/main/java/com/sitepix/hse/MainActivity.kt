@@ -7,7 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
+import android.widget.Toast\nimport android.content.Intent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val cameraGranted = result[Manifest.permission.CAMERA] == true
-        if (cameraGranted) Toast.makeText(this, "Camera permission granted. Camera module is next.", Toast.LENGTH_SHORT).show()
+        if (cameraGranted) startActivity(Intent(this, CameraActivity::class.java))
         else Toast.makeText(this, "Camera permission is needed to capture evidence.", Toast.LENGTH_LONG).show()
     }
 
@@ -90,7 +90,7 @@ class MainActivity : AppCompatActivity() {
     private fun requestCamera() {
         val needed = arrayOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-        if (needed.isEmpty()) Toast.makeText(this, "Permissions ready.", Toast.LENGTH_SHORT).show()
+        if (needed.isEmpty()) startActivity(Intent(this, CameraActivity::class.java))
         else permissions.launch(needed.toTypedArray())
     }
 
