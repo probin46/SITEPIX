@@ -9,7 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
-import android.view.Gravity
+import android.hardware.Sensor\nimport android.hardware.SensorEvent\nimport android.hardware.SensorEventListener\nimport android.hardware.SensorManager\nimport android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -34,7 +34,7 @@ import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-class CameraActivity : AppCompatActivity() {
+class CameraActivity : AppCompatActivity(), SensorEventListener {\n    private var compassHeading: String = "Compass unavailable"\n    private lateinit var sensorManager: SensorManager
     private lateinit var previewView: PreviewView
     private lateinit var capture: ImageCapture
     private lateinit var cameraExecutor: ExecutorService
@@ -46,7 +46,7 @@ class CameraActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        cameraExecutor = Executors.newSingleThreadExecutor()
+        cameraExecutor = Executors.newSingleThreadExecutor()\n        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         buildCameraUi()
@@ -138,7 +138,7 @@ class CameraActivity : AppCompatActivity() {
                 try {
                     val name = "SITEPIX_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}"
                     val originalUri = saveToGallery(file, "Pictures/SITEPIX/Original", "$name.jpg", "image/jpeg")
-                    val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                    val bitmap = decodeStampBitmap(file.absolutePath)
                     if (bitmap == null) throw IllegalStateException("Unable to read captured image")
                     val address = location?.let { reverseGeocode(it.latitude, it.longitude) } ?: "Location unavailable"
                     val stamp = makeStamp(bitmap, location, address, name)
@@ -183,7 +183,7 @@ class CameraActivity : AppCompatActivity() {
         val line = (textSize * 1.45f)
         val time = SimpleDateFormat("dd MMM yyyy  •  HH:mm:ss z", Locale.getDefault()).format(Date())
         val coords = location?.let { String.format(Locale.US, "%.6f, %.6f", it.latitude, it.longitude) } ?: "GPS unavailable"
-        val lines = listOf("SITEPIX  |  HSE EVIDENCE", time, "GPS: $coords", address, "REF: $ref")
+        val altitude = if (location?.hasAltitude() == true) String.format(Locale.US, "%.1f m above sea level", location.altitude) else "Altitude unavailable"\n        val lines = listOf("SITEPIX  |  HSE EVIDENCE", time, "GPS: $coords", address, compassHeading, altitude, "REF: $ref")
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; this.textSize = textSize; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
         val boxHeight = pad * 2 + line * lines.size
         val top = result.height - boxHeight
@@ -218,7 +218,7 @@ class CameraActivity : AppCompatActivity() {
         return uri
     }
 
-    override fun onDestroy() {
+    private fun decodeStampBitmap(path: String): Bitmap? {\n        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }\n        BitmapFactory.decodeFile(path, bounds)\n        var sample = 1\n        while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) sample *= 2\n        val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }\n        return BitmapFactory.decodeFile(path, options)\n    }\n\n    override fun onResume() {\n        super.onResume()\n        val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)\n        if (sensor != null) sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)\n    }\n\n    override fun onPause() {\n        super.onPause()\n        sensorManager.unregisterListener(this)\n    }\n\n    override fun onSensorChanged(event: SensorEvent) {\n        if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {\n            val matrix = FloatArray(9)\n            val orientation = FloatArray(3)\n            SensorManager.getRotationMatrixFromVector(matrix, event.values)\n            SensorManager.getOrientation(matrix, orientation)\n            val degrees = ((Math.toDegrees(orientation[0].toDouble()).toInt() + 360) % 360)\n            val directions = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")\n            compassHeading = "$degrees° ${directions[((degrees + 22) / 45) % 8]}"\n        }\n    }\n\n    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}\n\n    override fun onDestroy() {
         super.onDestroy()
         if (::cameraExecutor.isInitialized) cameraExecutor.shutdown()
     }
