@@ -3,7 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-configurations.configureEach {\n    exclude(group = "com.intellij", module = "annotations")\n}\n\nandroid {
+configurations.configureEach {
+    exclude(group = "com.intellij", module = "annotations")
+}
+
+android {
     namespace = "com.sitepix.hse"
     compileSdk = 35
 
