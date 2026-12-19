@@ -11,6 +11,7 @@
         android:label="SITEPIX"
         android:theme="@style/Theme.SITEPIX"
         android:supportsRtl="true">
+        <activity android:name=".CameraActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:screenOrientation="portrait"
