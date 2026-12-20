@@ -207,7 +207,7 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
 
     private fun showPhotoReview(file: File) {
         val root = FrameLayout(this).apply { setBackgroundColor(ink) }
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+        val bitmap = decodePreviewBitmap(file.absolutePath)
         val image = ImageView(this).apply {
             setImageBitmap(bitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -326,6 +326,14 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
             contentResolver.update(uri, done, null, null)
         }
         return uri
+    }
+
+    private fun decodePreviewBitmap(path: String): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+        return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
     }
 
     private fun decodeStampBitmap(path: String): Bitmap? {
