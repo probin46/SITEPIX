@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
 import android.location.Geocoder
 import android.net.Uri
 import android.os.Build
@@ -14,11 +15,11 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.view.Gravity
-import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -33,74 +34,135 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
-import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class CameraActivity : AppCompatActivity(), SensorEventListener {
-    private var compassHeading: String = "Compass unavailable"
+    private val ink = 0xFF090B18.toInt()
+    private val purple = 0xFF8B5CF6.toInt()
+    private val blue = 0xFF2588FF.toInt()
+    private var compassHeading = "Compass unavailable"
+    private var currentLocation: android.location.Location? = null
+    private var currentAddress = "Getting site address…"
     private lateinit var sensorManager: SensorManager
     private lateinit var previewView: PreviewView
     private lateinit var capture: ImageCapture
     private lateinit var cameraExecutor: ExecutorService
     private val locationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
 
-    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        startCamera()
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cameraExecutor = Executors.newSingleThreadExecutor()
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
-        buildCameraUi()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-        } else startCamera()
+        window.statusBarColor = ink
+        window.navigationBarColor = ink
+        showCameraUi()
+        requestLocationAndStart()
     }
 
-    private fun buildCameraUi() {
-        val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+    private fun showCameraUi() {
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
-        frame.addView(previewView, FrameLayout.LayoutParams(-1, -1))
-        val top = TextView(this).apply {
-            text = "SITEPIX  •  EVIDENCE CAMERA"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setPadding(20, 22, 20, 22)
-            setBackgroundColor(0x99080D18.toInt())
+        root.addView(previewView, FrameLayout.LayoutParams(-1, -1))
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            background = panel(0xCC0A0B1B.toInt(), 0)
         }
-        frame.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        val bottom = FrameLayout(this).apply { setBackgroundColor(0xCC080D18.toInt()) }
-        val hint = TextView(this).apply {
-            text = "Original photo is preserved separately. GPS stamp is added to a copy."
-            textSize = 11f
-            setTextColor(0xFFCFD8E8.toInt())
-            gravity = Gravity.CENTER
-            setPadding(14, 12, 14, 8)
+        val back = textButton("‹", 30f) { finish() }
+        top.addView(back, LinearLayout.LayoutParams(dp(42), dp(44)))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0) }
+        brand.addView(text("SITEPIX CAMERA", 14f, Color.WHITE, true))
+        brand.addView(text("EVIDENCE CAPTURE", 9f, 0xFFB8A9FF.toInt(), true))
+        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(pill("AUTO STAMP ON"))
+        root.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(10), dp(16), dp(18))
+            background = panel(0xE6090B18.toInt(), 24)
         }
-        bottom.addView(hint, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        val metadata = metadataCard()
+        bottom.addView(metadata, LinearLayout.LayoutParams(-1, -2))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }
+        val gallery = textButton("▧", 25f) {
+            startActivity(android.content.Intent(this@CameraActivity, GalleryActivity::class.java))
+        }
+        actions.addView(gallery, LinearLayout.LayoutParams(dp(54), dp(54)))
         val shutter = TextView(this).apply {
             text = "●"
-            textSize = 42f
+            textSize = 48f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.WHITE)
+                setStroke(dp(6), purple)
+            }
+            elevation = dp(8).toFloat()
             setOnClickListener { takePhoto() }
         }
-        bottom.addView(shutter, FrameLayout.LayoutParams(90, 84, Gravity.CENTER))
-        val back = TextView(this).apply {
-            text = "CLOSE"
-            textSize = 12f
-            setTextColor(Color.WHITE)
+        actions.addView(shutter, LinearLayout.LayoutParams(dp(86), dp(86)).apply { leftMargin = dp(38); rightMargin = dp(38) })
+        val switch = textButton("⟳", 29f) { Toast.makeText(this, "Rear evidence camera selected.", Toast.LENGTH_SHORT).show() }
+        actions.addView(switch, LinearLayout.LayoutParams(dp(54), dp(54)))
+        bottom.addView(actions)
+        bottom.addView(text("PHOTO  •  ORIGINAL PRESERVED  •  STAMPED COPY SAVED", 8f, 0xFF929BB9.toInt(), true).apply {
             gravity = Gravity.CENTER
-            setOnClickListener { finish() }
+            setPadding(0, dp(8), 0, 0)
+        })
+        root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        setContentView(root)
+        refreshLocationPreview(metadata)
+    }
+
+    private fun metadataCard(): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = panel(0xD91A1B32.toInt(), 18)
         }
-        bottom.addView(back, FrameLayout.LayoutParams(80, 54, Gravity.BOTTOM or Gravity.START))
-        frame.addView(bottom, FrameLayout.LayoutParams(-1, 150, Gravity.BOTTOM))
-        setContentView(frame)
+        card.tag = "sitepix_metadata"
+        card.addView(text("LIVE LOCATION DETAILS", 9f, 0xFFC2B1FF.toInt(), true))
+        card.addView(text("⌖  $currentAddress", 12f, Color.WHITE, true).apply { tag = "address" })
+        val coords = currentLocation?.let { String.format(Locale.US, "%.6f, %.6f", it.latitude, it.longitude) } ?: "Waiting for GPS fix…"
+        card.addView(text("◎  $coords", 11f, 0xFFE0E4F5.toInt(), false).apply { tag = "coords"; setPadding(0, dp(5), 0, 0) })
+        card.addView(text("◷  ${stampTime()}", 11f, 0xFFE0E4F5.toInt(), false).apply { tag = "datetime"; setPadding(0, dp(5), 0, 0) })
+        val altitude = if (currentLocation?.hasAltitude() == true) String.format(Locale.US, "%.1f m", currentLocation!!.altitude) else "Unavailable"
+        card.addView(text("↗  $compassHeading     ⛰  $altitude", 10f, 0xFFB8C1DA.toInt(), false).apply { tag = "direction"; setPadding(0, dp(5), 0, 0) })
+        return card
+    }
+
+    private fun refreshLocationPreview(card: LinearLayout) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        try {
+            locationClient.lastLocation.addOnSuccessListener { loc ->
+                if (loc != null) {
+                    currentLocation = loc
+                    cameraExecutor.execute {
+                        val address = reverseGeocode(loc.latitude, loc.longitude)
+                        runOnUiThread {
+                            currentAddress = address
+                            card.findViewWithTag<TextView>("address")?.text = "⌖  $address"
+                            card.findViewWithTag<TextView>("coords")?.text = "◎  " + String.format(Locale.US, "%.6f, %.6f", loc.latitude, loc.longitude)
+                            card.findViewWithTag<TextView>("direction")?.text = "↗  $compassHeading     ⛰  " + if (loc.hasAltitude()) String.format(Locale.US, "%.1f m", loc.altitude) else "Unavailable"
+                        }
+                    }
+                }
+            }
+        } catch (_: SecurityException) {}
+    }
+
+    private fun requestLocationAndStart() {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 440)
+        } else startCamera()
     }
 
     private fun startCamera() {
@@ -121,6 +183,11 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
         }, ContextCompat.getMainExecutor(this))
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 440) startCamera()
+    }
+
     private fun takePhoto() {
         if (!::capture.isInitialized) {
             Toast.makeText(this, "Camera is starting. Try again.", Toast.LENGTH_SHORT).show()
@@ -133,10 +200,48 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
                 Toast.makeText(this@CameraActivity, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
             }
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                Toast.makeText(this@CameraActivity, "Photo captured. Saving evidence copies…", Toast.LENGTH_SHORT).show()
-                saveEvidence(temp)
+                showPhotoReview(temp)
             }
         })
+    }
+
+    private fun showPhotoReview(file: File) {
+        val root = FrameLayout(this).apply { setBackgroundColor(ink) }
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+        val image = ImageView(this).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = Color.BLACK.let { panel(it, 0) }
+        }
+        root.addView(image, FrameLayout.LayoutParams(-1, -1))
+        val overlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = panel(0xE6090B18.toInt(), 18)
+        }
+        overlay.addView(text("PHOTO PREVIEW  •  GEO STAMP", 10f, 0xFFC2B1FF.toInt(), true))
+        overlay.addView(text("⌖  $currentAddress", 12f, Color.WHITE, true))
+        val loc = currentLocation
+        overlay.addView(text("◎  " + (loc?.let { String.format(Locale.US, "%.6f, %.6f", it.latitude, it.longitude) } ?: "GPS unavailable"), 11f, Color.WHITE, false))
+        overlay.addView(text("◷  ${stampTime()}", 11f, Color.WHITE, false))
+        overlay.addView(text("↗  $compassHeading", 11f, Color.WHITE, false))
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(112)) })
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(14), dp(14), dp(14), dp(18))
+            background = panel(0xFF101226.toInt(), 20)
+        }
+        actions.addView(actionButton("RETAKE", 0xFF282A43.toInt()) {
+            file.delete()
+            showCameraUi()
+            startCamera()
+        }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { rightMargin = dp(8) })
+        actions.addView(actionButton("✓   SAVE EVIDENCE", purple) {
+            saveEvidence(file)
+        }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(8) })
+        root.addView(actions, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        setContentView(root)
     }
 
     private fun saveEvidence(file: File) {
@@ -144,21 +249,22 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
             cameraExecutor.execute {
                 try {
                     val name = "SITEPIX_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}"
-                    val originalUri = saveToGallery(file, "Pictures/SITEPIX/Original", "$name.jpg", "image/jpeg")
-                    val bitmap = decodeStampBitmap(file.absolutePath)
-                    if (bitmap == null) throw IllegalStateException("Unable to read captured image")
+                    saveToGallery(file, "Pictures/SITEPIX/Original", "$name.jpg", "image/jpeg")
+                    val bitmap = decodeStampBitmap(file.absolutePath) ?: throw IllegalStateException("Unable to read captured image")
                     val address = location?.let { reverseGeocode(it.latitude, it.longitude) } ?: "Location unavailable"
                     val stamp = makeStamp(bitmap, location, address, name)
                     val stampedFile = File(cacheDir, "$name-stamped.jpg")
                     FileOutputStream(stampedFile).use { stamp.compress(Bitmap.CompressFormat.JPEG, 96, it) }
-                    val stampedUri = saveToGallery(stampedFile, "Pictures/SITEPIX/Geo-Stamped", "$name-stamped.jpg", "image/jpeg")
-                    runOnUiThread {
-                        Toast.makeText(this, "Saved original and geo-stamped copy.", Toast.LENGTH_LONG).show()
-                    }
+                    saveToGallery(stampedFile, "Pictures/SITEPIX/Geo-Stamped", "$name-stamped.jpg", "image/jpeg")
                     bitmap.recycle()
                     stamp.recycle()
                     file.delete()
                     stampedFile.delete()
+                    runOnUiThread {
+                        Toast.makeText(this, "Original and geo-stamped evidence saved.", Toast.LENGTH_LONG).show()
+                        showCameraUi()
+                        startCamera()
+                    }
                 } catch (e: Exception) {
                     runOnUiThread { Toast.makeText(this, "Save error: ${e.localizedMessage}", Toast.LENGTH_LONG).show() }
                 }
@@ -176,8 +282,7 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
         return try {
             if (!Geocoder.isPresent()) return "Address unavailable"
             @Suppress("DEPRECATION")
-            val list = Geocoder(this, Locale.getDefault()).getFromLocation(lat, lon, 1)
-            list?.firstOrNull()?.getAddressLine(0) ?: "Address unavailable"
+            Geocoder(this, Locale.getDefault()).getFromLocation(lat, lon, 1)?.firstOrNull()?.getAddressLine(0) ?: "Address unavailable"
         } catch (_: Exception) { "Address unavailable" }
     }
 
@@ -187,19 +292,18 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
         val scale = result.width / 1080f
         val pad = (30 * scale).coerceAtLeast(12f)
         val textSize = (26 * scale).coerceAtLeast(14f)
-        val line = (textSize * 1.45f)
-        val time = SimpleDateFormat("dd MMM yyyy  •  HH:mm:ss z", Locale.getDefault()).format(Date())
+        val line = textSize * 1.45f
+        val time = stampTime()
         val coords = location?.let { String.format(Locale.US, "%.6f, %.6f", it.latitude, it.longitude) } ?: "GPS unavailable"
         val altitude = if (location?.hasAltitude() == true) String.format(Locale.US, "%.1f m above sea level", location.altitude) else "Altitude unavailable"
         val lines = listOf("SITEPIX  |  HSE EVIDENCE", time, "GPS: $coords", address, compassHeading, altitude, "REF: $ref")
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; this.textSize = textSize; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
         val boxHeight = pad * 2 + line * lines.size
         val top = result.height - boxHeight
-        val bg = Paint().apply { color = 0xCC08111F.toInt() }
-        canvas.drawRect(0f, top, result.width.toFloat(), result.height.toFloat(), bg)
+        canvas.drawRect(0f, top, result.width.toFloat(), result.height.toFloat(), Paint().apply { color = 0xCC090B18.toInt() })
         var y = top + pad + textSize
         lines.forEachIndexed { index, value ->
-            paint.color = if (index == 0) 0xFF7DB5FF.toInt() else Color.WHITE
+            paint.color = if (index == 0) 0xFFB99BFF.toInt() else Color.WHITE
             canvas.drawText(value.take(110), pad, y, paint)
             y += line
         }
@@ -215,10 +319,8 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
         }
-        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("Could not create gallery entry")
-        contentResolver.openOutputStream(uri)?.use { output -> file.inputStream().use { it.copyTo(output) } }
-            ?: throw IllegalStateException("Could not write gallery image")
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("Could not create gallery entry")
+        contentResolver.openOutputStream(uri)?.use { output -> file.inputStream().use { it.copyTo(output) } } ?: throw IllegalStateException("Could not write gallery image")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             contentResolver.update(uri, done, null, null)
@@ -231,37 +333,49 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
         BitmapFactory.decodeFile(path, bounds)
         var sample = 1
         while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) sample *= 2
-        val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
-        return BitmapFactory.decodeFile(path, options)
+        return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 })
     }
 
     override fun onResume() {
         super.onResume()
-        val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        if (sensor != null) sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
     }
-
-    override fun onPause() {
-        super.onPause()
-        sensorManager.unregisterListener(this)
-    }
-
+    override fun onPause() { super.onPause(); sensorManager.unregisterListener(this) }
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
             val matrix = FloatArray(9)
             val orientation = FloatArray(3)
             SensorManager.getRotationMatrixFromVector(matrix, event.values)
             SensorManager.getOrientation(matrix, orientation)
-            val degrees = ((Math.toDegrees(orientation[0].toDouble()).toInt() + 360) % 360)
+            val degrees = (Math.toDegrees(orientation[0].toDouble()).toInt() + 360) % 360
             val directions = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
             compassHeading = "$degrees° ${directions[((degrees + 22) / 45) % 8]}"
         }
     }
-
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    override fun onDestroy() {
-        super.onDestroy()
-        if (::cameraExecutor.isInitialized) cameraExecutor.shutdown()
+    private fun stampTime() = SimpleDateFormat("dd MMM yyyy  •  HH:mm:ss z", Locale.getDefault()).format(Date())
+    private fun text(value: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
+        text = value; textSize = size; setTextColor(color); if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
+    private fun pill(value: String) = TextView(this).apply {
+        text = value; textSize = 8f; gravity = Gravity.CENTER; setTextColor(0xFFE8DEFF.toInt())
+        setPadding(dp(11), dp(8), dp(11), dp(8)); background = panel(0xFF30214F.toInt(), 30)
+    }
+    private fun panel(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat()
+        if (radius > 0) setStroke(dp(1), 0x334D4A78)
+    }
+    private fun textButton(value: String, size: Float, click: () -> Unit) = TextView(this).apply {
+        text = value; textSize = size; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+        background = panel(0xFF20223B.toInt(), 18); setOnClickListener { click() }
+    }
+    private fun actionButton(value: String, color: Int, click: () -> Unit) = TextView(this).apply {
+        text = value; textSize = 12f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+        typeface = android.graphics.Typeface.DEFAULT_BOLD; background = panel(color, 16)
+        setOnClickListener { click() }
+    }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() { super.onDestroy(); if (::cameraExecutor.isInitialized) cameraExecutor.shutdown() }
 }
