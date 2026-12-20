@@ -48,7 +48,15 @@ object OnDeviceAiEnhancer {
             var targetH = (bounds.outHeight * ratio).toInt().coerceAtLeast(tileH)
             targetW = ((targetW + tileW - 1) / tileW) * tileW
             targetH = ((targetH + tileH - 1) / tileH) * tileH
-            val decoded = BitmapFactory.decodeFile(source.absolutePath) ?: return false
+            var sample = 1
+            while (bounds.outWidth / sample > MAX_INPUT_EDGE * 2 || bounds.outHeight / sample > MAX_INPUT_EDGE * 2) sample *= 2
+            val decoded = BitmapFactory.decodeFile(
+                source.absolutePath,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+            ) ?: return false
             inputBitmap = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
             if (decoded !== inputBitmap) decoded.recycle()
             result = Bitmap.createBitmap(targetW * scaleX, targetH * scaleY, Bitmap.Config.ARGB_8888)
