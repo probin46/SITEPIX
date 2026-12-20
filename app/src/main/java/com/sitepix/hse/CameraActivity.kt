@@ -346,6 +346,16 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
                 bitmap.recycle()
                 stamped.recycle()
                 stampedFile.delete()
+                val aiFile = File(cacheDir, "$name-ai.jpg")
+                if (OnDeviceAiEnhancer.enhance(this, file, aiFile)) {
+                    saveToGallery(
+                        aiFile,
+                        "Pictures/SITEPIX/Enhanced",
+                        "$name-ai.jpg",
+                        "image/jpeg"
+                    )
+                }
+                aiFile.delete()
                 file.delete()
                 runOnUiThread {
                     Toast.makeText(this, "Evidence saved to SITEPIX.", Toast.LENGTH_SHORT).show()
