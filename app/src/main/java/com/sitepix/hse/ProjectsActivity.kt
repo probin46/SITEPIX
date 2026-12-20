@@ -9,7 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 class ProjectsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 24, 22, 24); setBackgroundColor(0xFF080D18.toInt()) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 24, 22, 24); setBackgroundColor(0xFF080A18.toInt()) }
         root.addView(title("PROJECTS"))
         val name = field("Project / site name")
         val client = field("Company or client")
@@ -41,7 +41,7 @@ class ProjectsActivity : AppCompatActivity() {
     }
 
     private fun title(s: String) = TextView(this).apply { text=s; textSize=19f; setTextColor(Color.WHITE); setTypeface(null, 1); setPadding(0, 10, 0, 14) }
-    private fun field(h: String) = EditText(this).apply { hint=h; setHintTextColor(0xFF8795AA.toInt()); setTextColor(Color.WHITE); textSize=14f; setSingleLine(); setPadding(14, 12, 14, 12); setBackgroundColor(0xFF17243A.toInt()) }
-    private fun note(s: String) = TextView(this).apply { text=s; textSize=13f; setTextColor(0xFFD5DFEF.toInt()); setPadding(14, 14, 14, 14); setBackgroundColor(0xFF111C30.toInt()); layoutParams=LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=10 } }
-    private fun button(s: String, f: () -> Unit) = TextView(this).apply { text=s; gravity=Gravity.CENTER; setTextColor(Color.WHITE); setPadding(12,16,12,16); setBackgroundColor(0xFF2563EB.toInt()); setOnClickListener { f() } }
+    private fun field(h: String) = EditText(this).apply { hint=h; setHintTextColor(0xFF969DBB.toInt()); setTextColor(Color.WHITE); textSize=14f; setSingleLine(); setPadding(14, 12, 14, 12); setBackgroundColor(0xFF191B34.toInt()) }
+    private fun note(s: String) = TextView(this).apply { text=s; textSize=13f; setTextColor(0xFFE2E3F2.toInt()); setPadding(14, 14, 14, 14); setBackgroundColor(0xFF171A31.toInt()); layoutParams=LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=10 } }
+    private fun button(s: String, f: () -> Unit) = TextView(this).apply { text=s; gravity=Gravity.CENTER; setTextColor(Color.WHITE); setPadding(12,16,12,16); setBackgroundColor(0xFF8B5CF6.toInt()); setOnClickListener { f() } }
 }
