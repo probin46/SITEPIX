@@ -62,11 +62,13 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
     private var activeCamera: Camera? = null
     private var focusMarker: View? = null
     private lateinit var cameraExecutor: ExecutorService
+    private lateinit var evidenceExecutor: ExecutorService
     private val locationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cameraExecutor = Executors.newSingleThreadExecutor()
+        evidenceExecutor = Executors.newFixedThreadPool(2)
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         window.statusBarColor = ink
         window.navigationBarColor = ink
@@ -271,7 +273,7 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
                 Toast.makeText(this@CameraActivity, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
             }
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                showPhotoReview(temp)
+                saveEvidence(temp)
             }
         })
     }
@@ -316,37 +318,50 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun saveEvidence(file: File) {
-        val finishSave: (android.location.Location?) -> Unit = { location ->
-            cameraExecutor.execute {
-                try {
-                    val name = "SITEPIX_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}"
-                    saveToGallery(file, "Pictures/SITEPIX/Original", "$name.jpg", "image/jpeg")
-                    val bitmap = decodeStampBitmap(file.absolutePath) ?: throw IllegalStateException("Unable to read captured image")
-                    val address = location?.let { reverseGeocode(it.latitude, it.longitude) } ?: "Location unavailable"
-                    val stamp = makeStamp(bitmap, location, address, name)
-                    val stampedFile = File(cacheDir, "$name-stamped.jpg")
-                    FileOutputStream(stampedFile).use { stamp.compress(Bitmap.CompressFormat.JPEG, 96, it) }
-                    saveToGallery(stampedFile, "Pictures/SITEPIX/Geo-Stamped", "$name-stamped.jpg", "image/jpeg")
-                    bitmap.recycle()
-                    stamp.recycle()
-                    file.delete()
-                    stampedFile.delete()
-                    runOnUiThread {
-                        Toast.makeText(this, "Original and geo-stamped evidence saved.", Toast.LENGTH_LONG).show()
-                        showCameraUi()
-                        startCamera()
-                    }
-                } catch (e: Exception) {
-                    runOnUiThread { Toast.makeText(this, "Save error: ${e.localizedMessage}", Toast.LENGTH_LONG).show() }
+        val capturedLocation = currentLocation?.let { android.location.Location(it) }
+        val capturedHeading = compassHeading
+        val capturedAt = Date()
+        val name = "SITEPIX_${SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(capturedAt)}"
+        evidenceExecutor.execute {
+            var originalSaved = false
+            try {
+                saveToGallery(file, "Pictures/SITEPIX/Original", "$name.jpg", "image/jpeg")
+                originalSaved = true
+                val bitmap = decodeStampBitmap(file.absolutePath)
+                    ?: throw IllegalStateException("Unable to read captured image")
+                val address = capturedLocation?.let {
+                    reverseGeocode(it.latitude, it.longitude)
+                } ?: "Location unavailable"
+                val stamped = makeStamp(bitmap, capturedLocation, address, name, capturedHeading, capturedAt)
+                val stampedFile = File(cacheDir, "$name-stamped.jpg")
+                FileOutputStream(stampedFile).use {
+                    stamped.compress(Bitmap.CompressFormat.JPEG, 96, it)
                 }
+                saveToGallery(
+                    stampedFile,
+                    "Pictures/SITEPIX/Geo-Stamped",
+                    "$name-stamped.jpg",
+                    "image/jpeg"
+                )
+                bitmap.recycle()
+                stamped.recycle()
+                stampedFile.delete()
+                file.delete()
+                runOnUiThread {
+                    Toast.makeText(this, "Evidence saved to SITEPIX.", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    val message = if (originalSaved) {
+                        "Original saved. Stamped copy could not be created."
+                    } else {
+                        "Could not save evidence: ${e.localizedMessage}"
+                    }
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                }
+                if (originalSaved) file.delete()
             }
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            try {
-                locationClient.lastLocation.addOnSuccessListener { finishSave(it) }.addOnFailureListener { finishSave(null) }
-            } catch (_: SecurityException) { finishSave(null) }
-        } else finishSave(null)
     }
 
     private fun reverseGeocode(lat: Double, lon: Double): String {
@@ -357,17 +372,17 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
         } catch (_: Exception) { "Address unavailable" }
     }
 
-    private fun makeStamp(source: Bitmap, location: android.location.Location?, address: String, ref: String): Bitmap {
+    private fun makeStamp(source: Bitmap, location: android.location.Location?, address: String, ref: String, heading: String, capturedAt: Date): Bitmap {
         val result = source.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(result)
         val scale = result.width / 1080f
         val pad = (30 * scale).coerceAtLeast(12f)
         val textSize = (26 * scale).coerceAtLeast(14f)
         val line = textSize * 1.45f
-        val time = stampTime()
+        val time = SimpleDateFormat("dd MMM yyyy  •  HH:mm:ss z", Locale.getDefault()).format(capturedAt)
         val coords = location?.let { String.format(Locale.US, "%.6f, %.6f", it.latitude, it.longitude) } ?: "GPS unavailable"
         val altitude = if (location?.hasAltitude() == true) String.format(Locale.US, "%.1f m above sea level", location.altitude) else "Altitude unavailable"
-        val lines = listOf("SITEPIX  |  HSE EVIDENCE", time, "GPS: $coords", address, compassHeading, altitude, "REF: $ref")
+        val lines = listOf("SITEPIX  |  HSE EVIDENCE", time, "GPS: $coords", address, heading, altitude, "REF: $ref")
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; this.textSize = textSize; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
         val boxHeight = pad * 2 + line * lines.size
         val top = result.height - boxHeight
@@ -456,5 +471,5 @@ class CameraActivity : AppCompatActivity(), SensorEventListener {
     }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    override fun onDestroy() { super.onDestroy(); if (::cameraExecutor.isInitialized) cameraExecutor.shutdown() }
+    override fun onDestroy() { super.onDestroy(); if (::cameraExecutor.isInitialized) cameraExecutor.shutdown(); if (::evidenceExecutor.isInitialized) evidenceExecutor.shutdown() }
 }
