@@ -22,10 +22,10 @@ class ReportsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(22,24,22,24);setBackgroundColor(0xFF080D18.toInt()) }
+        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(22,24,22,24);setBackgroundColor(0xFF080A18.toInt()) }
         root.addView(label("HSE REPORTS",22f,Color.WHITE,true))
-        root.addView(label("Generate a PDF from the inspection records saved on this device.",13f,0xFFB7C4D8.toInt(),false))
-        root.addView(label("Records: ${SitepixStore.inspections(this).length()}",15f,0xFF60A5FA.toInt(),true))
+        root.addView(label("Generate a PDF from the inspection records saved on this device.",13f,0xFFD0D3EA.toInt(),false))
+        root.addView(label("Records: ${SitepixStore.inspections(this).length()}",15f,0xFFBBA8FF.toInt(),true))
         root.addView(button("GENERATE PDF REPORT") {
             try {
                 latestReport=generateReport()
@@ -42,8 +42,8 @@ class ReportsActivity : AppCompatActivity() {
                 startActivity(Intent.createChooser(send,"Share SITEPIX report"))
             }
         })
-        root.addView(label("REPORT CONTENT",14f,0xFF60A5FA.toInt(),true))
-        root.addView(label("• Report title and generation date\n• Project and inspection details\n• Hazard category and severity\n• Observation and corrective action\n• Open status for follow-up",13f,0xFFD5DFEF.toInt(),false))
+        root.addView(label("REPORT CONTENT",14f,0xFFBBA8FF.toInt(),true))
+        root.addView(label("• Report title and generation date\n• Project and inspection details\n• Hazard category and severity\n• Observation and corrective action\n• Open status for follow-up",13f,0xFFE2E3F2.toInt(),false))
         setContentView(root)
     }
 
@@ -98,5 +98,5 @@ class ReportsActivity : AppCompatActivity() {
     }
 
     private fun label(s:String,size:Float,color:Int,bold:Boolean)=TextView(this).apply { text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,1);setPadding(0,8,0,8) }
-    private fun button(s:String,f:()->Unit)=TextView(this).apply { text=s;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(12,16,12,16);setBackgroundColor(0xFF2563EB.toInt());setOnClickListener{f()};layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=12} }
+    private fun button(s:String,f:()->Unit)=TextView(this).apply { text=s;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(12,16,12,16);setBackgroundColor(0xFF8B5CF6.toInt());setOnClickListener{f()};layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=12} }
 }
